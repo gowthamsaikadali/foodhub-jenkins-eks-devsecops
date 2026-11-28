@@ -1,0 +1,46 @@
+#!/bin/bash
+# First-boot setup of the FoodHub app server. Log: /var/log/foodhub-bootstrap.log
+set -euxo pipefail
+exec > >(tee -a /var/log/foodhub-bootstrap.log) 2>&1
+
+# 1 GB swap protects a 2 GB server from out-of-memory kills
+fallocate -l 1G /swapfile
+chmod 600 /swapfile
+mkswap /swapfile
+swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y ca-certificates curl jq unzip
+
+curl -fsSL https://get.docker.com | sh
+systemctl enable --now docker
+
+curl -fsSL https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip -o /tmp/awscliv2.zip
+unzip -q /tmp/awscliv2.zip -d /tmp
+/tmp/aws/install
+
+mkdir -p /opt/foodhub
+cat > /opt/foodhub/config.env <<'CONF'
+AWS_REGION=${region}
+ECR_REGISTRY=${ecr_registry}
+DB_ADDRESS=${db_address}
+DB_NAME=foodhub
+RDS_SECRET_ARN=${rds_secret_arn}
+JWT_SECRET_ID=${jwt_secret_id}
+ADMIN_SECRET_ID=${admin_secret_id}
+ADMIN_EMAIL=${admin_email}
+CONF
+
+cat > /opt/foodhub/docker-compose.yml <<'COMPOSE_EOF'
+${compose_file}
+COMPOSE_EOF
+
+cat > /opt/foodhub/deploy.sh <<'DEPLOY_EOF'
+${deploy_script}
+DEPLOY_EOF
+chmod 700 /opt/foodhub/deploy.sh
+chmod 600 /opt/foodhub/config.env
+
+echo "FoodHub bootstrap finished. Deploy with Jenkins, or by hand: sudo /opt/foodhub/deploy.sh <image-tag>"

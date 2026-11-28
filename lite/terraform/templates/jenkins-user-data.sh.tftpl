@@ -1,0 +1,17 @@
+#!/bin/bash
+# First-boot setup of the Jenkins server: swap + the tool installer. Log: /var/log/foodhub-bootstrap.log
+set -euxo pipefail
+exec > >(tee -a /var/log/foodhub-bootstrap.log) 2>&1
+
+# 2 GB swap: Maven and npm builds plus Jenkins do not fit in 2 GB of RAM otherwise
+fallocate -l 2G /swapfile
+chmod 600 /swapfile
+mkswap /swapfile
+swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+cat > /home/ubuntu/install-jenkins-tools.sh <<'INSTALL_EOF'
+${install_script}
+INSTALL_EOF
+chown ubuntu:ubuntu /home/ubuntu/install-jenkins-tools.sh
+echo "Run it yourself: bash ~/install-jenkins-tools.sh"

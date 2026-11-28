@@ -1,0 +1,148 @@
+// FoodHub LITE pipeline: build, test, scan, push to ECR, deploy to the app EC2 through AWS SSM.
+// Multibranch job, script path "lite/Jenkinsfile". "develop" builds + pushes; only "main" deploys.
+// (No SonarQube here: it needs about 4 GB of RAM, which the free plan servers do not have.)
+
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+        timeout(time: 60, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+
+    triggers { pollSCM('H/5 * * * *') }
+
+    parameters {
+        booleanParam(name: 'FORCE_DEPLOY', defaultValue: false, description: 'Deploy even when the branch is not main')
+    }
+
+    environment {
+        AWS_REGION         = 'ap-south-1'
+        AWS_DEFAULT_REGION = 'ap-south-1'
+        APP_NAME_TAG       = 'foodhub-lite-app'
+        TRIVY_CACHE_DIR    = '/var/lib/jenkins/.cache/trivy'
+        REPORT_DIR         = 'reports'
+        MAVEN_OPTS         = '-Xmx512m'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                script {
+                    env.GIT_SHORT = sh(script: 'git rev-parse --short=8 HEAD', returnStdout: true).trim()
+                    env.BUILD_TAG_NAME = "build-${env.BUILD_NUMBER}"
+                    env.SHA_TAG_NAME   = "sha-${env.GIT_SHORT}"
+                }
+                sh 'mkdir -p "$REPORT_DIR"'
+            }
+        }
+
+        stage('Unit tests') {
+            steps {
+                dir('frontend') { sh 'npm ci && npm test' }
+                dir('backend')  { sh 'mvn -B test' }
+            }
+            post {
+                always { junit testResults: 'backend/target/surefire-reports/*.xml', allowEmptyResults: true }
+            }
+        }
+
+        stage('Trivy filesystem scan') {
+            steps {
+                sh '''
+                    trivy fs --config trivy.yaml --exit-code 0 --format json --output "$REPORT_DIR/trivy-fs.json" .
+                    trivy fs --config trivy.yaml --exit-code 1 .
+                '''
+            }
+        }
+
+        stage('AWS authentication') {
+            steps {
+                script {
+                    def account = sh(script: 'aws sts get-caller-identity --query Account --output text', returnStdout: true).trim()
+                    env.ECR_REGISTRY = "${account}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+                }
+            }
+        }
+
+        stage('Docker build') {
+            steps {
+                sh '''
+                    docker build -t "$ECR_REGISTRY/foodhub-lite-backend:$BUILD_TAG_NAME"  -t "$ECR_REGISTRY/foodhub-lite-backend:$SHA_TAG_NAME"  backend
+                    docker build -t "$ECR_REGISTRY/foodhub-lite-frontend:$BUILD_TAG_NAME" -t "$ECR_REGISTRY/foodhub-lite-frontend:$SHA_TAG_NAME" frontend
+                '''
+            }
+        }
+
+        stage('Trivy image scan') {
+            steps {
+                sh '''
+                    for app in backend frontend; do
+                      IMG="$ECR_REGISTRY/foodhub-lite-$app:$BUILD_TAG_NAME"
+                      trivy image --config trivy.yaml --exit-code 0 --format json --output "$REPORT_DIR/trivy-image-$app.json" "$IMG"
+                      trivy image --config trivy.yaml --exit-code 1 "$IMG"
+                    done
+                '''
+            }
+        }
+
+        stage('Push to ECR') {
+            steps {
+                sh '''
+                    aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+                    for app in backend frontend; do
+                      repo="foodhub-lite-$app"
+                      for tag in "$BUILD_TAG_NAME" "$SHA_TAG_NAME"; do
+                        if aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$tag" >/dev/null 2>&1; then
+                          echo "$repo:$tag already exists (immutable tag), skipping"
+                        else
+                          docker push "$ECR_REGISTRY/$repo:$tag"
+                        fi
+                      done
+                    done
+                '''
+            }
+        }
+
+        stage('Deploy to EC2') {
+            when { anyOf { branch 'main'; expression { params.FORCE_DEPLOY } } }
+            steps {
+                sh '''
+                    APP_ID=$(aws ec2 describe-instances \
+                      --filters "Name=tag:Name,Values=$APP_NAME_TAG" "Name=instance-state-name,Values=running" \
+                      --query 'Reservations[0].Instances[0].InstanceId' --output text)
+                    [ "$APP_ID" != "None" ] || { echo "App server is not running"; exit 1; }
+
+                    printf '{"commands":["/opt/foodhub/deploy.sh %s"]}' "$BUILD_TAG_NAME" > ssm-params.json
+                    CMD_ID=$(aws ssm send-command --instance-ids "$APP_ID" --document-name AWS-RunShellScript \
+                      --comment "deploy $BUILD_TAG_NAME" --parameters file://ssm-params.json \
+                      --query Command.CommandId --output text)
+                    echo "SSM command $CMD_ID on $APP_ID"
+
+                    STATUS=Pending
+                    for i in $(seq 1 90); do
+                      STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$APP_ID" --query Status --output text 2>/dev/null || echo Pending)
+                      case "$STATUS" in Success|Failed|Cancelled|TimedOut|DeliveryTimedOut|ExecutionTimedOut) break ;; esac
+                      sleep 10
+                    done
+
+                    echo "---------- output from the server ----------"
+                    aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$APP_ID" --query StandardOutputContent --output text
+                    aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$APP_ID" --query StandardErrorContent --output text
+                    echo "Final status: $STATUS"
+                    [ "$STATUS" = "Success" ]
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: 'reports/**', allowEmptyArchive: true
+            sh 'docker image prune -f --filter "until=24h" || true'
+        }
+    }
+}
