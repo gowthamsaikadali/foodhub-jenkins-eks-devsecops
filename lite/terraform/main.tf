@@ -75,6 +75,51 @@ resource "aws_vpc_security_group_egress_rule" "jenkins_out" {
   ip_protocol       = "-1"
 }
 
+resource "aws_security_group" "sonarqube" {
+  count       = var.create_sonarqube ? 1 : 0
+  name        = "${local.name}-sonarqube"
+  description = "SonarQube server"
+  vpc_id      = data.aws_vpc.default.id
+}
+
+resource "aws_vpc_security_group_ingress_rule" "sonar_ui" {
+  for_each          = var.create_sonarqube ? toset(var.admin_cidrs) : toset([])
+  security_group_id = aws_security_group.sonarqube[0].id
+  description       = "SonarQube UI"
+  cidr_ipv4         = each.value
+  ip_protocol       = "tcp"
+  from_port         = 9000
+  to_port           = 9000
+}
+
+resource "aws_vpc_security_group_ingress_rule" "sonar_from_jenkins" {
+  count                        = var.create_sonarqube && var.create_jenkins ? 1 : 0
+  security_group_id            = aws_security_group.sonarqube[0].id
+  description                  = "Scanner and quality gate calls from Jenkins"
+  referenced_security_group_id = aws_security_group.jenkins.id
+  ip_protocol                  = "tcp"
+  from_port                    = 9000
+  to_port                      = 9000
+}
+
+resource "aws_vpc_security_group_ingress_rule" "jenkins_from_sonar" {
+  count                        = var.create_sonarqube && var.create_jenkins ? 1 : 0
+  security_group_id            = aws_security_group.jenkins.id
+  description                  = "SonarQube webhook back to Jenkins"
+  referenced_security_group_id = aws_security_group.sonarqube[0].id
+  ip_protocol                  = "tcp"
+  from_port                    = 8080
+  to_port                      = 8080
+}
+
+resource "aws_vpc_security_group_egress_rule" "sonar_out" {
+  count             = var.create_sonarqube ? 1 : 0
+  security_group_id = aws_security_group.sonarqube[0].id
+  description       = "Outbound (image pulls, updates)"
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1"
+}
+
 resource "aws_security_group" "rds" {
   name        = "${local.name}-rds"
   description = "MySQL: only from the app server"
@@ -309,6 +354,24 @@ resource "aws_iam_role_policy" "jenkins" {
   })
 }
 
+resource "aws_iam_role" "sonarqube" {
+  count              = var.create_sonarqube ? 1 : 0
+  name               = "${local.name}-sonarqube"
+  assume_role_policy = data.aws_iam_policy_document.ec2_assume.json
+}
+
+resource "aws_iam_role_policy_attachment" "sonarqube_ssm" {
+  count      = var.create_sonarqube ? 1 : 0
+  role       = aws_iam_role.sonarqube[0].name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_instance_profile" "sonarqube" {
+  count = var.create_sonarqube ? 1 : 0
+  name  = "${local.name}-sonarqube"
+  role  = aws_iam_role.sonarqube[0].name
+}
+
 resource "aws_iam_instance_profile" "jenkins" {
   count = var.create_jenkins ? 1 : 0
   name  = "${local.name}-jenkins"
@@ -379,4 +442,33 @@ resource "aws_instance" "jenkins" {
   }
 
   tags = { Name = "${local.name}-jenkins" }
+}
+
+resource "aws_instance" "sonarqube" {
+  count                       = var.create_sonarqube ? 1 : 0
+  ami                         = data.aws_ssm_parameter.ubuntu_ami.value
+  instance_type               = var.sonarqube_instance_type
+  subnet_id                   = data.aws_subnets.default.ids[0]
+  vpc_security_group_ids      = [aws_security_group.sonarqube[0].id]
+  iam_instance_profile        = aws_iam_instance_profile.sonarqube[0].name
+  associate_public_ip_address = true
+  user_data_replace_on_change = true
+
+  user_data_base64 = base64gzip(templatefile("${path.module}/templates/sonarqube-user-data.sh.tftpl", {
+    install_script = file("${path.module}/../../scripts/install-sonarqube.sh")
+  }))
+
+  metadata_options {
+    http_tokens                 = "required"
+    http_endpoint               = "enabled"
+    http_put_response_hop_limit = 1
+  }
+
+  root_block_device {
+    volume_size = 30
+    volume_type = "gp3"
+    encrypted   = true
+  }
+
+  tags = { Name = "${local.name}-sonarqube" }
 }

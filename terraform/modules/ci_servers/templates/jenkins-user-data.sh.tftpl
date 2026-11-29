@@ -1,0 +1,22 @@
+#!/bin/bash
+# Runs once at first boot as root. Installs Jenkins and every tool the pipeline needs. Log: /var/log/foodhub-bootstrap.log
+# Takes about 10 minutes AFTER the instance shows "running". Check:  sudo tail -f /var/log/foodhub-bootstrap.log
+set -euxo pipefail
+exec > >(tee -a /var/log/foodhub-bootstrap.log) 2>&1
+export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_MODE=a
+
+# Swap protects the server from out-of-memory kills during Maven/npm builds
+fallocate -l 2G /swapfile
+chmod 600 /swapfile
+mkswap /swapfile
+swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+cat > /opt/install-jenkins-tools.sh <<'INSTALL_EOF'
+${install_script}
+INSTALL_EOF
+chmod 755 /opt/install-jenkins-tools.sh
+bash /opt/install-jenkins-tools.sh
+
+echo "FOODHUB-BOOTSTRAP-DONE: Jenkins is installed. Initial admin password: /var/lib/jenkins/secrets/initialAdminPassword"

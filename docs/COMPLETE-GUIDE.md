@@ -1,3 +1,5 @@
+> **Older guide.** For the AWS-only, no-local-testing path use `START-HERE.md`, `docs/PATH-A-LITE-GUIDE.md` or `docs/PATH-B-FULL-EKS-GUIDE.md` instead.
+
 # FoodHub: Complete Step-by-Step Implementation Guide (Start to End)
 
 One file, 16 phases, in the order you do them. Every phase follows the same A-M format: **A** What, **B** Why, **C** How it works, **D** Where to run, **E** Directory, **F** File, **G** Code, **H** Explanation, **I** Commands, **J** Expected output, **K** Verification, **L** Troubleshooting, **M** Completion checklist.

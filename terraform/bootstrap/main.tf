@@ -14,6 +14,17 @@ variable "region" {
   default = "ap-south-1"
 }
 
+variable "budget_email" {
+  description = "Email address that receives AWS cost alerts"
+  type        = string
+}
+
+variable "monthly_budget_usd" {
+  description = "Monthly cost limit in USD that triggers alerts (about 60 USD is roughly 5,300 INR)"
+  type        = number
+  default     = 60
+}
+
 provider "aws" {
   region = var.region
   default_tags {
@@ -91,6 +102,39 @@ resource "aws_s3_bucket_lifecycle_configuration" "state" {
     noncurrent_version_expiration {
       noncurrent_days = 90
     }
+  }
+}
+
+# A cost alarm, so a forgotten NAT gateway or EKS cluster cannot surprise you
+resource "aws_budgets_budget" "monthly" {
+  name         = "foodhub-monthly-cost"
+  budget_type  = "COST"
+  limit_amount = tostring(var.monthly_budget_usd)
+  limit_unit   = "USD"
+  time_unit    = "MONTHLY"
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 50
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = [var.budget_email]
+  }
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 80
+    threshold_type             = "PERCENTAGE"
+    notification_type          = "ACTUAL"
+    subscriber_email_addresses = [var.budget_email]
+  }
+
+  notification {
+    comparison_operator        = "GREATER_THAN"
+    threshold                  = 100
+    threshold_type             = "FORECASTED"
+    notification_type          = "FORECASTED"
+    subscriber_email_addresses = [var.budget_email]
   }
 }
 

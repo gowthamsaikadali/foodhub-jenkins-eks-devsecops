@@ -25,7 +25,7 @@ if ! command -v docker >/dev/null; then
   curl -fsSL https://get.docker.com | sudo sh
 fi
 sudo usermod -aG docker jenkins
-sudo usermod -aG docker "$USER" || true
+sudo usermod -aG docker "${SUDO_USER:-${USER:-ubuntu}}" || true
 
 echo "==> 5/10 AWS CLI v2"
 if ! command -v aws >/dev/null; then

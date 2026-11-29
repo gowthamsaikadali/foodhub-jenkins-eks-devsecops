@@ -38,6 +38,12 @@ resource "aws_instance" "jenkins" {
   vpc_security_group_ids      = [var.jenkins_sg_id]
   iam_instance_profile        = var.jenkins_instance_profile_name # AWS credentials come from the role, never from stored keys
   associate_public_ip_address = true
+  user_data_replace_on_change = true
+
+  # Installs Jenkins and all tools automatically at first boot, so a destroyed server can be recreated identically
+  user_data_base64 = base64gzip(templatefile("${path.module}/templates/jenkins-user-data.sh.tftpl", {
+    install_script = file("${path.module}/../../../scripts/install-jenkins-tools.sh")
+  }))
 
   metadata_options {
     http_tokens                 = "required" # IMDSv2 only: blocks SSRF-style credential theft
@@ -61,6 +67,12 @@ resource "aws_instance" "sonarqube" {
   vpc_security_group_ids      = [var.sonarqube_sg_id]
   iam_instance_profile        = aws_iam_instance_profile.sonarqube.name
   associate_public_ip_address = true
+  user_data_replace_on_change = true
+
+  # Installs SonarQube (Docker Compose, persistent named volumes) automatically at first boot
+  user_data_base64 = base64gzip(templatefile("${path.module}/templates/sonarqube-user-data.sh.tftpl", {
+    install_script = file("${path.module}/../../../scripts/install-sonarqube.sh")
+  }))
 
   metadata_options {
     http_tokens                 = "required"

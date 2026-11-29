@@ -1,3 +1,5 @@
+> **Older guide.** For the AWS-only, no-local-testing path use `START-HERE.md`, `docs/PATH-A-LITE-GUIDE.md` or `docs/PATH-B-FULL-EKS-GUIDE.md` instead.
+
 # FoodHub on AWS: Simple Execution Guide
 
 No local testing. Steps and commands only. Replace `<PLACEHOLDERS>`. Use a WSL2 Ubuntu terminal on your laptop.

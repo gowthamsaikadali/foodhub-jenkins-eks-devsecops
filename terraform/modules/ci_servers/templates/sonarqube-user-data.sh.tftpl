@@ -1,0 +1,22 @@
+#!/bin/bash
+# Runs once at first boot as root. Installs Docker and starts SonarQube + PostgreSQL with persistent Docker volumes.
+# Log: /var/log/foodhub-bootstrap.log   (takes about 5 minutes after the instance shows "running")
+set -euxo pipefail
+exec > >(tee -a /var/log/foodhub-bootstrap.log) 2>&1
+export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_MODE=a
+
+# Swap: exit code 137 (out of memory) is the classic SonarQube failure on small servers
+fallocate -l 2G /swapfile
+chmod 600 /swapfile
+mkswap /swapfile
+swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+cat > /opt/install-sonarqube.sh <<'INSTALL_EOF'
+${install_script}
+INSTALL_EOF
+chmod 755 /opt/install-sonarqube.sh
+bash /opt/install-sonarqube.sh
+
+echo "FOODHUB-BOOTSTRAP-DONE: SonarQube is up on port 9000. First login admin / admin."

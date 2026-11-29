@@ -41,9 +41,9 @@ variable "create_jenkins" {
 }
 
 variable "jenkins_instance_type" {
-  description = "t3.small works with the swap file the bootstrap creates, but builds are slow. c7i-flex.large (4 GB) is better if your region offers it on the free plan."
+  description = "Jenkins + Maven + npm + Docker builds + Trivy need about 4 GB RAM: c7i-flex.large (Free Plan eligible) is the default."
   type        = string
-  default     = "t3.small"
+  default     = "c7i-flex.large"
   validation {
     condition     = contains(["t3.small", "c7i-flex.large", "m7i-flex.large"], var.jenkins_instance_type)
     error_message = "Use one of: t3.small, c7i-flex.large, m7i-flex.large."
@@ -58,4 +58,19 @@ variable "db_instance_class" {
 variable "db_engine_version" {
   type    = string
   default = "8.0"
+}
+
+variable "create_sonarqube" {
+  description = "Optional SonarQube server (code-quality gate). Needs 4 GB RAM, so it adds about $2 per day. Default off; the pipeline works without it."
+  type        = bool
+  default     = false
+}
+
+variable "sonarqube_instance_type" {
+  type    = string
+  default = "c7i-flex.large"
+  validation {
+    condition     = contains(["c7i-flex.large", "m7i-flex.large"], var.sonarqube_instance_type)
+    error_message = "SonarQube needs 4+ GB RAM: use c7i-flex.large or m7i-flex.large."
+  }
 }

@@ -1,6 +1,6 @@
 // FoodHub LITE pipeline: build, test, scan, push to ECR, deploy to the app EC2 through AWS SSM.
 // Multibranch job, script path "lite/Jenkinsfile". "develop" builds + pushes; only "main" deploys.
-// (No SonarQube here: it needs about 4 GB of RAM, which the free plan servers do not have.)
+// SonarQube is optional: tick RUN_SONAR when you built with create_sonarqube = true.
 
 pipeline {
     agent any
@@ -16,6 +16,7 @@ pipeline {
 
     parameters {
         booleanParam(name: 'FORCE_DEPLOY', defaultValue: false, description: 'Deploy even when the branch is not main')
+        booleanParam(name: 'RUN_SONAR', defaultValue: false, description: 'Run SonarQube analysis + quality gate (needs create_sonarqube = true and the Jenkins SonarQube server named "sonarqube")')
     }
 
     environment {
@@ -47,6 +48,22 @@ pipeline {
             }
             post {
                 always { junit testResults: 'backend/target/surefire-reports/*.xml', allowEmptyResults: true }
+            }
+        }
+
+        stage('SonarQube analysis') {
+            when { expression { params.RUN_SONAR } }
+            steps {
+                withSonarQubeEnv('sonarqube') {
+                    sh 'sonar-scanner'
+                }
+            }
+        }
+
+        stage('Quality gate') {
+            when { expression { params.RUN_SONAR } }
+            steps {
+                timeout(time: 10, unit: 'MINUTES') { waitForQualityGate abortPipeline: true }
             }
         }
 

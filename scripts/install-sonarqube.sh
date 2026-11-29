@@ -9,7 +9,7 @@ sudo apt-get install -y ca-certificates curl openssl
 if ! command -v docker >/dev/null; then
   curl -fsSL https://get.docker.com | sudo sh
 fi
-sudo usermod -aG docker "$USER" || true
+sudo usermod -aG docker "${SUDO_USER:-${USER:-ubuntu}}" || true
 
 echo "==> 2/4 Kernel settings that SonarQube's embedded Elasticsearch requires"
 sudo tee /etc/sysctl.d/99-sonarqube.conf >/dev/null <<'SYSCTL'

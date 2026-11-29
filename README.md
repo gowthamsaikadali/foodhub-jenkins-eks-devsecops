@@ -2,6 +2,8 @@
 
 A food-ordering web application (like a small Swiggy/Zomato) built as a **three-tier system** and delivered through a complete **DevSecOps pipeline**: Jenkins, SonarQube, Trivy, Docker, Amazon ECR, Terraform, Amazon EKS, RDS MySQL, Secrets Manager, Prometheus and Grafana. Region: `ap-south-1` (Mumbai).
 
+> **Start here:** open `START-HERE.md`. Pick Path A (lite, one EC2 server) or Path B (full EKS) and follow its guide in `docs/`. Everything runs on AWS; nothing needs local testing.
+>
 > **Purpose:** learning and portfolio project. Payments are simulated. Everything is written; the guides in `docs/` explain how to run, verify and clean up each part.
 
 ---

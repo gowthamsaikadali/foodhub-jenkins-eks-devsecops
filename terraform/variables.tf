@@ -52,9 +52,12 @@ variable "github_webhook_cidrs" {
 }
 
 variable "admin_principal_arns" {
-  description = "Your IAM user/role ARNs that should get cluster-admin on EKS, e.g. arn:aws:iam::123456789012:user/gowtham-admin"
+  description = "Your IAM user/role ARNs that get cluster-admin on EKS, e.g. arn:aws:iam::123456789012:user/foodhub-admin. Must include the identity that runs terraform apply."
   type        = list(string)
-  default     = []
+  validation {
+    condition     = length(var.admin_principal_arns) > 0
+    error_message = "admin_principal_arns must list at least your own IAM user ARN, otherwise nobody can use kubectl."
+  }
 }
 
 variable "terraform_extra_trusted_arns" {
@@ -78,7 +81,7 @@ variable "kubernetes_version" {
 
 variable "node_instance_types" {
   type    = list(string)
-  default = ["t3.micro"]
+  default = ["t3.medium"]
 }
 
 variable "node_desired_size" {
@@ -119,7 +122,7 @@ variable "db_multi_az" {
 
 variable "db_backup_retention_days" {
   type    = number
-  default = 1
+  default = 3
 }
 
 variable "db_deletion_protection" {
@@ -147,13 +150,23 @@ variable "create_ci_servers" {
 }
 
 variable "jenkins_instance_type" {
-  type    = string
-  default = "t3.micro"
+  description = "Free-plan eligible x86 types. Jenkins needs about 4 GB RAM, so c7i-flex.large is the default."
+  type        = string
+  default     = "c7i-flex.large"
+  validation {
+    condition     = contains(["t3.small", "c7i-flex.large", "m7i-flex.large"], var.jenkins_instance_type)
+    error_message = "Use one of: t3.small, c7i-flex.large, m7i-flex.large (AWS Free Plan eligible)."
+  }
 }
 
 variable "sonarqube_instance_type" {
-  type    = string
-  default = "t3.micro"
+  description = "SonarQube needs at least 4 GB RAM (smaller sizes die with exit code 137)."
+  type        = string
+  default     = "c7i-flex.large"
+  validation {
+    condition     = contains(["c7i-flex.large", "m7i-flex.large"], var.sonarqube_instance_type)
+    error_message = "Use c7i-flex.large or m7i-flex.large (4+ GB RAM and AWS Free Plan eligible)."
+  }
 }
 
 variable "secret_recovery_window_days" {

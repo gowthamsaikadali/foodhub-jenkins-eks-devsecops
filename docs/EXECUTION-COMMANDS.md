@@ -1,3 +1,5 @@
+> **Older guide.** For the AWS-only, no-local-testing path use `START-HERE.md`, `docs/PATH-A-LITE-GUIDE.md` or `docs/PATH-B-FULL-EKS-GUIDE.md` instead.
+
 # FoodHub: Execution Commands Only (start to end)
 
 Run in order. Replace `<PLACEHOLDERS>`. Laptop = WSL2 Ubuntu. Phases 7+ cost money; do Phase 16 when done.

@@ -81,3 +81,13 @@ output "jenkins_instance_id" {
 output "sonarqube_instance_id" {
   value = var.create_ci_servers ? module.ci_servers[0].sonarqube_instance_id : null
 }
+
+output "jenkins_private_ip" {
+  description = "Used in the SonarQube webhook: http://<this>:8080/sonarqube-webhook/"
+  value       = var.create_ci_servers ? module.ci_servers[0].jenkins_private_ip : null
+}
+
+output "sonarqube_private_url" {
+  description = "Used in Jenkins > Manage Jenkins > System > SonarQube servers"
+  value       = var.create_ci_servers ? "http://${module.ci_servers[0].sonarqube_private_ip}:9000" : null
+}
